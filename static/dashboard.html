@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stealthera — Health Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;800&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0c10;
+    --surface: #111318;
+    --border: #1e2130;
+    --accent: #00e5a0;
+    --accent2: #ff6b6b;
+    --accent3: #ffc857;
+    --text: #e8ecf0;
+    --muted: #6b7385;
+    --critical: #ff4d6d;
+    --medium: #ffc857;
+    --high: #ff7043;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.5rem 2.5rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    font-weight: 800;
+    font-size: 1.25rem;
+    letter-spacing: -0.03em;
+    color: var(--accent);
+  }
+
+  .logo span { color: var(--text); }
+
+  .user-tabs {
+    display: flex;
+    gap: 0.5rem;
+    margin-left: auto;
+  }
+
+  .tab {
+    padding: 0.4rem 1.1rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+    transition: all 0.15s;
+  }
+
+  .tab:hover { border-color: var(--accent); color: var(--accent); }
+  .tab.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 500; }
+
+  main { padding: 2rem 2.5rem; max-width: 1400px; margin: 0 auto; }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem 1.5rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .kpi::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+  }
+
+  .kpi.warn::before { background: var(--accent3); }
+  .kpi.crit::before { background: var(--accent2); }
+
+  .kpi-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.5rem;
+  }
+
+  .kpi-value {
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+
+  .kpi-sub {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-top: 0.4rem;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+  }
+
+  .card-title {
+    font-size: 0.75rem;
+    font-family: 'DM Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 1.25rem;
+  }
+
+  .chart-wrap { position: relative; height: 220px; }
+
+  .alerts-list { display: flex; flex-direction: column; gap: 0.6rem; }
+
+  .alert-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.02);
+    animation: fadeIn 0.3s ease;
+  }
+
+  @keyframes fadeIn { from { opacity:0; transform:translateY(4px);} to { opacity:1; transform:none; } }
+
+  .badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .badge.critical { background: rgba(255,77,109,0.15); color: var(--critical); border: 1px solid rgba(255,77,109,0.3); }
+  .badge.high { background: rgba(255,112,67,0.15); color: var(--high); border: 1px solid rgba(255,112,67,0.3); }
+  .badge.medium { background: rgba(255,200,87,0.12); color: var(--medium); border: 1px solid rgba(255,200,87,0.3); }
+
+  .alert-msg { font-size: 0.82rem; color: var(--text); line-height: 1.5; }
+  .alert-type { font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--muted); margin-top: 0.2rem; }
+
+  .no-alerts {
+    text-align: center;
+    padding: 2rem;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+  }
+
+  .loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 200px;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+  }
+
+  .pulse { animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">STEALTHER<span>A</span></div>
+  <div style="font-family:'DM Mono',monospace;font-size:0.7rem;color:var(--muted)">Health Intelligence</div>
+  <div class="user-tabs" id="userTabs"></div>
+</header>
+
+<main>
+  <div id="content">
+    <div class="loading pulse">Loading health data…</div>
+  </div>
+</main>
+
+<script>
+const API = "";  // same origin
+let charts = {};
+
+async function fetchJSON(url) {
+  const r = await fetch(API + url);
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+function destroyCharts() {
+  Object.values(charts).forEach(c => c.destroy());
+  charts = {};
+}
+
+function severityBadge(s) {
+  return `<span class="badge ${s}">${s}</span>`;
+}
+
+function renderKPIs(profile, baseline) {
+  const hrDiff = profile.avg_heart_rate - (baseline.hr || profile.avg_heart_rate);
+  const hrWarn = Math.abs(hrDiff) > 8 ? 'warn' : '';
+  return `
+    <div class="kpi ${hrWarn}">
+      <div class="kpi-label">Avg Heart Rate</div>
+      <div class="kpi-value">${profile.avg_heart_rate}</div>
+      <div class="kpi-sub">bpm · baseline ${baseline.hr || '—'}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Avg SpO₂</div>
+      <div class="kpi-value">${profile.avg_spo2}%</div>
+      <div class="kpi-sub">baseline ${baseline.spo2 || '—'}%</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Steps / Hour</div>
+      <div class="kpi-value">${profile.avg_steps_per_hour}</div>
+      <div class="kpi-sub">baseline ${baseline.steps_per_hour || '—'}/hr</div>
+    </div>
+    <div class="kpi ${profile.alert_count > 0 ? 'crit' : ''}">
+      <div class="kpi-label">Active Alerts</div>
+      <div class="kpi-value">${profile.alert_count}</div>
+      <div class="kpi-sub">${profile.days_tracked} days tracked</div>
+    </div>`;
+}
+
+function renderAlerts(alerts) {
+  if (!alerts.length) return `<div class="no-alerts">✓ No alerts for this user</div>`;
+  return alerts.map(a => `
+    <div class="alert-item">
+      ${severityBadge(a.severity)}
+      <div>
+        <div class="alert-msg">${a.message}</div>
+        <div class="alert-type">${a.type.replace(/_/g,' ')}</div>
+      </div>
+    </div>`).join('');
+}
+
+function makeChart(id, type, labels, datasets, opts = {}) {
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id] = new Chart(ctx, {
+    type,
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: datasets.length > 1, labels: { color: '#6b7385', font: { family: 'DM Mono', size: 10 } } } },
+      scales: {
+        x: { ticks: { color: '#6b7385', font: { family: 'DM Mono', size: 9 }, maxTicksLimit: 8 }, grid: { color: '#1e2130' } },
+        y: { ticks: { color: '#6b7385', font: { family: 'DM Mono', size: 9 } }, grid: { color: '#1e2130' } },
+      },
+      ...opts,
+    }
+  });
+}
+
+async function loadUser(uid) {
+  destroyCharts();
+  document.getElementById('content').innerHTML = `<div class="loading pulse">Fetching ${uid}…</div>`;
+
+  const [user, daily] = await Promise.all([
+    fetchJSON(`/user/${uid}`),
+    fetchJSON(`/user/${uid}/daily`),
+  ]);
+
+  const ts = user.timeseries;
+  const labels = ts.map(r => r.timestamp.slice(5, 16));  // MM-DD HH
+  const hr = ts.map(r => r.hr_smooth);
+  const spo2 = ts.map(r => r.spo2);
+  const steps = ts.map(r => r.steps);
+
+  const dlabels = daily.daily.map(d => d.date);
+  const dsleep = daily.daily.map(d => d.sleep_hours);
+  const dsteps = daily.daily.map(d => d.total_steps);
+
+  document.getElementById('content').innerHTML = `
+    <div class="kpi-row">${renderKPIs(user.profile, user.baseline)}</div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Heart Rate (bpm)</div>
+        <div class="chart-wrap"><canvas id="hrChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">SpO₂ (%)</div>
+        <div class="chart-wrap"><canvas id="spo2Chart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Daily Steps & Sleep</div>
+        <div class="chart-wrap"><canvas id="dailyChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Alerts (${user.alerts.length})</div>
+        <div class="alerts-list">${renderAlerts(user.alerts)}</div>
+      </div>
+    </div>`;
+
+  const line = (label, data, color) => ({
+    label, data,
+    borderColor: color,
+    backgroundColor: color + '18',
+    borderWidth: 1.5,
+    pointRadius: 0,
+    tension: 0.3,
+    fill: true,
+  });
+
+  makeChart('hrChart', 'line', labels, [line('HR', hr, '#00e5a0')]);
+  makeChart('spo2Chart', 'line', labels, [line('SpO₂', spo2, '#7eb8ff')]);
+  makeChart('dailyChart', 'bar', dlabels, [
+    { label: 'Steps', data: dsteps, backgroundColor: '#00e5a020', borderColor: '#00e5a0', borderWidth: 1.5, yAxisID: 'y' },
+    { label: 'Sleep hrs', data: dsleep, backgroundColor: '#ffc85720', borderColor: '#ffc857', borderWidth: 1.5, yAxisID: 'y1', type: 'line', tension: 0.4 },
+  ], {
+    scales: {
+      x: { ticks: { color: '#6b7385', font: { family: 'DM Mono', size: 9 } }, grid: { color: '#1e2130' } },
+      y: { ticks: { color: '#6b7385', font: { family: 'DM Mono', size: 9 } }, grid: { color: '#1e2130' }, title: { display: true, text: 'Steps', color: '#6b7385' } },
+      y1: { position: 'right', ticks: { color: '#ffc857', font: { family: 'DM Mono', size: 9 } }, grid: { display: false }, title: { display: true, text: 'Sleep (h)', color: '#ffc857' } },
+    }
+  });
+}
+
+async function init() {
+  const summary = await fetchJSON('/summary');
+  const users = summary.users.map(u => u.user_id);
+
+  document.getElementById('userTabs').innerHTML = users.map((u, i) =>
+    `<button class="tab ${i===0?'active':''}" onclick="selectUser('${u}', this)">${u}</button>`
+  ).join('');
+
+  await loadUser(users[0]);
+}
+
+function selectUser(uid, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  loadUser(uid);
+}
+
+init().catch(e => {
+  document.getElementById('content').innerHTML = `<div class="loading" style="color:var(--accent2)">Error: ${e.message}</div>`;
+});
+</script>
+</body>
+</html>
